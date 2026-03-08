@@ -1,8 +1,9 @@
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
 import { ProductCard, ProductCardSkeleton } from "@/components/ProductCard";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAllProducts } from "@/hooks/useQueries";
+import { useAllPosts, useAllProducts } from "@/hooks/useQueries";
 import { FILTER_TABS } from "@/lib/constants";
+import { formatDate } from "@/lib/imageUtils";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
@@ -11,6 +12,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState("all");
   const { data: products, isLoading } = useAllProducts();
+  const { data: posts } = useAllPosts();
 
   const filteredProducts = useMemo(() => {
     if (!products || products.length === 0) return [];
@@ -168,6 +170,56 @@ export function HomePage() {
           </AnimatePresence>
         </div>
       </section>
+
+      {/* Latest Updates Section */}
+      {posts && posts.length > 0 && (
+        <section data-ocid="home.updates.section" className="py-10 bg-ash/40">
+          <div className="container mx-auto px-4">
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+              className="mb-6"
+            >
+              <span className="inline-block text-xs font-semibold tracking-widest uppercase text-[oklch(0.58_0.15_72)] mb-2">
+                📢 From the Kitchen
+              </span>
+              <h2 className="font-display text-2xl md:text-3xl font-bold text-foreground">
+                Latest <span className="gold-text">Updates</span>
+              </h2>
+            </motion.div>
+
+            {/* Horizontally scrollable on mobile, grid on desktop */}
+            <div
+              className="flex gap-4 overflow-x-auto pb-4 md:pb-0 md:grid md:grid-cols-2 lg:grid-cols-3 md:overflow-visible snap-x snap-mandatory md:snap-none"
+              style={{ scrollbarWidth: "none" }}
+            >
+              {posts.map((post, i) => (
+                <motion.article
+                  key={post.id}
+                  data-ocid={`home.post.item.${i + 1}`}
+                  initial={{ opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: i * 0.07, duration: 0.4 }}
+                  className="bg-card rounded-2xl card-shadow p-5 flex-shrink-0 w-72 md:w-auto snap-start md:snap-align-none"
+                >
+                  <h3 className="font-semibold text-base text-foreground mb-2 leading-snug">
+                    {post.title}
+                  </h3>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    {post.author} · {formatDate(post.createdAt)}
+                  </p>
+                  <p className="text-sm text-muted-foreground leading-relaxed line-clamp-3">
+                    {post.content}
+                  </p>
+                </motion.article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <FloatingWhatsApp />
     </div>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Category, Product, Review } from "../backend.d";
+import type { Category, Post, Product, Review } from "../backend.d";
 import { useActor } from "./useActor";
 
 // ─── Products ─────────────────────────────────────────────
@@ -185,6 +185,63 @@ export function useInitializeSystem() {
     mutationFn: async () => {
       if (!actor) throw new Error("No actor");
       return actor.initializeSystem();
+    },
+  });
+}
+
+// ─── Posts ────────────────────────────────────────────────
+
+export function useAllPosts() {
+  const { actor, isFetching } = useActor();
+  return useQuery<Post[]>({
+    queryKey: ["posts"],
+    queryFn: async () => {
+      if (!actor) return [];
+      return actor.getAllPosts();
+    },
+    enabled: !!actor && !isFetching,
+    staleTime: 30_000,
+  });
+}
+
+export function useCreatePost() {
+  const { actor } = useActor();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (post: Post) => {
+      if (!actor) throw new Error("No actor");
+      return actor.createPost(post);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["posts"] });
+    },
+  });
+}
+
+export function useUpdatePost() {
+  const { actor } = useActor();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (post: Post) => {
+      if (!actor) throw new Error("No actor");
+      return actor.updatePost(post);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["posts"] });
+    },
+  });
+}
+
+export function useDeletePost() {
+  const { actor } = useActor();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (postId: string) => {
+      if (!actor) throw new Error("No actor");
+      return actor.deletePost(postId);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["posts"] });
     },
   });
 }

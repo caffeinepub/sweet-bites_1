@@ -93,6 +93,15 @@ export interface _CaffeineStorageRefillResult {
     success?: boolean;
     topped_up_amount?: bigint;
 }
+export interface Post {
+    id: string;
+    title: string;
+    content: string;
+    createdAt: bigint;
+    author: string;
+    updatedAt: bigint;
+    imageId: string;
+}
 export interface _CaffeineStorageRefillInformation {
     proposed_top_up_amount?: bigint;
 }
@@ -137,19 +146,24 @@ export interface backendInterface {
     _caffeineStorageUpdateGatewayPrincipals(): Promise<void>;
     _initializeAccessControlWithSecret(userSecret: string): Promise<void>;
     assignCallerUserRole(user: Principal, role: UserRole): Promise<void>;
+    createPost(post: Post): Promise<void>;
     createProduct(product: Product): Promise<void>;
+    deletePost(postId: string): Promise<void>;
     deleteProduct(productId: string): Promise<void>;
     deleteReview(productId: string, reviewId: string): Promise<void>;
+    getAllPosts(): Promise<Array<Post>>;
     getAllProducts(): Promise<Array<Product>>;
     getAllReviews(): Promise<Array<Review>>;
     getAverageRating(productId: string): Promise<number>;
     getCallerUserRole(): Promise<UserRole>;
+    getPost(postId: string): Promise<Post>;
     getProduct(productId: string): Promise<Product>;
     getProductsByCategory(category: Category): Promise<Array<Product>>;
     getReviewsForProduct(productId: string): Promise<Array<Review>>;
     initializeSystem(): Promise<void>;
     isCallerAdmin(): Promise<boolean>;
     submitReview(productId: string, review: Review): Promise<void>;
+    updatePost(post: Post): Promise<void>;
     updateProduct(product: Product): Promise<void>;
 }
 import type { Category as _Category, Product as _Product, UserRole as _UserRole, _CaffeineStorageRefillInformation as __CaffeineStorageRefillInformation, _CaffeineStorageRefillResult as __CaffeineStorageRefillResult } from "./declarations/backend.did.d.ts";
@@ -267,6 +281,20 @@ export class Backend implements backendInterface {
             return result;
         }
     }
+    async createPost(arg0: Post): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.createPost(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.createPost(arg0);
+            return result;
+        }
+    }
     async createProduct(arg0: Product): Promise<void> {
         if (this.processError) {
             try {
@@ -278,6 +306,20 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.createProduct(to_candid_Product_n10(this._uploadFile, this._downloadFile, arg0));
+            return result;
+        }
+    }
+    async deletePost(arg0: string): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.deletePost(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.deletePost(arg0);
             return result;
         }
     }
@@ -306,6 +348,20 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.deleteReview(arg0, arg1);
+            return result;
+        }
+    }
+    async getAllPosts(): Promise<Array<Post>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getAllPosts();
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getAllPosts();
             return result;
         }
     }
@@ -363,6 +419,20 @@ export class Backend implements backendInterface {
         } else {
             const result = await this.actor.getCallerUserRole();
             return from_candid_UserRole_n19(this._uploadFile, this._downloadFile, result);
+        }
+    }
+    async getPost(arg0: string): Promise<Post> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getPost(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getPost(arg0);
+            return result;
         }
     }
     async getProduct(arg0: string): Promise<Product> {
@@ -446,6 +516,20 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.submitReview(arg0, arg1);
+            return result;
+        }
+    }
+    async updatePost(arg0: Post): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.updatePost(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.updatePost(arg0);
             return result;
         }
     }

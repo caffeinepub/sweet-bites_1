@@ -32,11 +32,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
 import {
+  useAllPosts,
   useAllProducts,
   useAllReviews,
+  useCreatePost,
   useCreateProduct,
+  useDeletePost,
   useDeleteProduct,
   useDeleteReview,
+  useUpdatePost,
   useUpdateProduct,
 } from "@/hooks/useQueries";
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from "@/lib/constants";
@@ -44,6 +48,7 @@ import { formatDate, formatNaira, getPlaceholderImage } from "@/lib/imageUtils";
 import { useNavigate } from "@tanstack/react-router";
 import {
   Edit2,
+  FileText,
   Loader2,
   LogOut,
   Package,
@@ -55,7 +60,7 @@ import {
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { Category, Product } from "../backend.d";
+import type { Category, Post, Product } from "../backend.d";
 
 type ProductFormData = {
   name: string;
@@ -75,17 +80,33 @@ const EMPTY_FORM: ProductFormData = {
   imageFile: null,
 };
 
+type PostFormData = {
+  title: string;
+  author: string;
+  content: string;
+};
+
+const EMPTY_POST_FORM: PostFormData = {
+  title: "",
+  author: "Admin",
+  content: "",
+};
+
 export function AdminDashboardPage() {
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useAdminAuth();
 
   const { data: products, isLoading: productsLoading } = useAllProducts();
   const { data: reviews, isLoading: reviewsLoading } = useAllReviews();
+  const { data: posts, isLoading: postsLoading } = useAllPosts();
 
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   const deleteProduct = useDeleteProduct();
   const deleteReview = useDeleteReview();
+  const createPost = useCreatePost();
+  const updatePost = useUpdatePost();
+  const deletePost = useDeletePost();
 
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -99,6 +120,16 @@ export function AdminDashboardPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [uploadProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Post state
+  const [postModalOpen, setPostModalOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
+  const [deletePostId, setDeletePostId] = useState<string | null>(null);
+  const [postFormData, setPostFormData] =
+    useState<PostFormData>(EMPTY_POST_FORM);
+  const [postFormErrors, setPostFormErrors] = useState<Record<string, string>>(
+    {},
+  );
 
   // Redirect if not authenticated
   useEffect(() => {
@@ -219,6 +250,72 @@ export function AdminDashboardPage() {
     navigate({ to: "/admin/login" });
   };
 
+  const openAddPostModal = () => {
+    setEditingPost(null);
+    setPostFormData(EMPTY_POST_FORM);
+    setPostFormErrors({});
+    setPostModalOpen(true);
+  };
+
+  const openEditPostModal = (post: Post) => {
+    setEditingPost(post);
+    setPostFormData({
+      title: post.title,
+      author: post.author,
+      content: post.content,
+    });
+    setPostFormErrors({});
+    setPostModalOpen(true);
+  };
+
+  const validatePostForm = () => {
+    const errors: Record<string, string> = {};
+    if (!postFormData.title.trim()) errors.title = "Title is required";
+    if (!postFormData.content.trim()) errors.content = "Content is required";
+    setPostFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSavePost = async () => {
+    if (!validatePostForm()) return;
+    const now = BigInt(Date.now() * 1_000_000);
+    const postData: Post = {
+      id: editingPost?.id ?? crypto.randomUUID(),
+      title: postFormData.title.trim(),
+      author: postFormData.author.trim() || "Admin",
+      content: postFormData.content.trim(),
+      imageId: "",
+      createdAt: editingPost?.createdAt ?? now,
+      updatedAt: now,
+    };
+    try {
+      if (editingPost) {
+        await updatePost.mutateAsync(postData);
+        toast.success("Post updated successfully!");
+      } else {
+        await createPost.mutateAsync(postData);
+        toast.success("Post published successfully!");
+      }
+      setPostModalOpen(false);
+      setPostFormData(EMPTY_POST_FORM);
+    } catch (err) {
+      toast.error("Failed to save post. Please try again.");
+      console.error(err);
+    }
+  };
+
+  const handleDeletePost = async () => {
+    if (!deletePostId) return;
+    try {
+      await deletePost.mutateAsync(deletePostId);
+      toast.success("Post deleted successfully!");
+      setDeletePostId(null);
+    } catch (err) {
+      toast.error("Failed to delete post.");
+      console.error(err);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Admin Header */}
@@ -266,6 +363,19 @@ export function AdminDashboardPage() {
               {reviews && reviews.length > 0 && (
                 <Badge variant="secondary" className="ml-2 text-xs">
                   {reviews.length}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger
+              value="posts"
+              data-ocid="admin.posts.tab"
+              className="flex-1 rounded-xl py-2.5 text-sm font-medium data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:text-[oklch(0.58_0.15_72)]"
+            >
+              <FileText className="w-4 h-4 mr-2" />
+              Posts
+              {posts && posts.length > 0 && (
+                <Badge variant="secondary" className="ml-2 text-xs">
+                  {posts.length}
                 </Badge>
               )}
             </TabsTrigger>
@@ -477,8 +587,271 @@ export function AdminDashboardPage() {
               </div>
             )}
           </TabsContent>
+
+          {/* Posts Tab */}
+          <TabsContent value="posts">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-semibold text-foreground">
+                {postsLoading ? "Loading..." : `${posts?.length ?? 0} Posts`}
+              </h2>
+              <Button
+                data-ocid="admin.add_post.button"
+                onClick={openAddPostModal}
+                className="gap-2 rounded-xl gold-gradient text-[oklch(0.15_0.02_50)] border-0 font-semibold hover:opacity-90 transition-opacity text-sm h-10"
+              >
+                <Plus className="w-4 h-4" />
+                New Post
+              </Button>
+            </div>
+
+            {postsLoading ? (
+              <div data-ocid="admin.posts.loading_state" className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="bg-card rounded-2xl p-4 card-shadow space-y-2 animate-pulse"
+                  >
+                    <Skeleton className="h-4 w-1/2" />
+                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="h-3 w-3/4" />
+                  </div>
+                ))}
+              </div>
+            ) : !posts || posts.length === 0 ? (
+              <div
+                data-ocid="admin.posts.empty_state"
+                className="bg-card rounded-2xl p-10 card-shadow text-center"
+              >
+                <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="font-semibold text-foreground mb-1">
+                  No posts yet
+                </p>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Publish your first update to keep customers informed.
+                </p>
+                <Button
+                  onClick={openAddPostModal}
+                  className="gold-gradient text-[oklch(0.15_0.02_50)] border-0 rounded-xl font-semibold hover:opacity-90"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Post
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {posts.map((post, i) => (
+                  <motion.div
+                    key={post.id}
+                    data-ocid={`admin.post.item.${i + 1}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.04 }}
+                    className="bg-card rounded-2xl p-4 card-shadow"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm text-foreground mb-1 truncate">
+                          {post.title}
+                        </p>
+                        <p className="text-xs text-muted-foreground mb-2">
+                          {post.author} · {formatDate(post.createdAt)}
+                        </p>
+                        <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
+                          {post.content}
+                        </p>
+                      </div>
+                      <div className="flex gap-2 flex-shrink-0">
+                        <Button
+                          data-ocid={`admin.post.edit_button.${i + 1}`}
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEditPostModal(post)}
+                          className="w-9 h-9 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          data-ocid={`admin.post.delete_button.${i + 1}`}
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeletePostId(post.id)}
+                          className="w-9 h-9 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </TabsContent>
         </Tabs>
       </div>
+
+      {/* Add/Edit Post Modal */}
+      <Dialog open={postModalOpen} onOpenChange={setPostModalOpen}>
+        <DialogContent
+          data-ocid="admin.post.modal"
+          className="rounded-2xl max-w-md w-[calc(100vw-2rem)] mx-auto max-h-[90vh] overflow-y-auto"
+        >
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg">
+              {editingPost ? "Edit Post" : "New Post"}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Title */}
+            <div>
+              <Label
+                htmlFor="post-title"
+                className="text-sm font-medium mb-1.5 block"
+              >
+                Title *
+              </Label>
+              <Input
+                id="post-title"
+                data-ocid="admin.post_form.input"
+                value={postFormData.title}
+                onChange={(e) =>
+                  setPostFormData((prev) => ({
+                    ...prev,
+                    title: e.target.value,
+                  }))
+                }
+                placeholder="e.g. New flavours available this weekend!"
+                className="rounded-xl h-11"
+              />
+              {postFormErrors.title && (
+                <p className="text-xs text-destructive mt-1">
+                  {postFormErrors.title}
+                </p>
+              )}
+            </div>
+
+            {/* Author */}
+            <div>
+              <Label
+                htmlFor="post-author"
+                className="text-sm font-medium mb-1.5 block"
+              >
+                Author
+              </Label>
+              <Input
+                id="post-author"
+                data-ocid="admin.post_form_author.input"
+                value={postFormData.author}
+                onChange={(e) =>
+                  setPostFormData((prev) => ({
+                    ...prev,
+                    author: e.target.value,
+                  }))
+                }
+                placeholder="Admin"
+                className="rounded-xl h-11"
+              />
+            </div>
+
+            {/* Content */}
+            <div>
+              <Label
+                htmlFor="post-content"
+                className="text-sm font-medium mb-1.5 block"
+              >
+                Content *
+              </Label>
+              <Textarea
+                id="post-content"
+                data-ocid="admin.post_form.textarea"
+                value={postFormData.content}
+                onChange={(e) =>
+                  setPostFormData((prev) => ({
+                    ...prev,
+                    content: e.target.value,
+                  }))
+                }
+                placeholder="Write your update or announcement here..."
+                rows={6}
+                className="rounded-xl resize-none"
+              />
+              {postFormErrors.content && (
+                <p className="text-xs text-destructive mt-1">
+                  {postFormErrors.content}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 flex-col sm:flex-row">
+            <Button
+              variant="outline"
+              onClick={() => setPostModalOpen(false)}
+              className="rounded-xl flex-1"
+            >
+              Cancel
+            </Button>
+            <Button
+              data-ocid="admin.post_form.submit_button"
+              onClick={handleSavePost}
+              disabled={createPost.isPending || updatePost.isPending}
+              className="rounded-xl flex-1 gold-gradient text-[oklch(0.15_0.02_50)] border-0 font-semibold hover:opacity-90 transition-opacity"
+            >
+              {createPost.isPending || updatePost.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : editingPost ? (
+                "Save Changes"
+              ) : (
+                "Publish Post"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Post Confirmation */}
+      <AlertDialog
+        open={!!deletePostId}
+        onOpenChange={(open) => !open && setDeletePostId(null)}
+      >
+        <AlertDialogContent
+          data-ocid="admin.delete_post.dialog"
+          className="rounded-2xl max-w-sm w-[calc(100vw-2rem)] mx-auto"
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display">
+              Delete Post?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. The post will be permanently
+              removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 flex-col sm:flex-row">
+            <AlertDialogCancel
+              data-ocid="admin.delete_post.cancel_button"
+              className="rounded-xl flex-1"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              data-ocid="admin.delete_post.confirm_button"
+              onClick={handleDeletePost}
+              disabled={deletePost.isPending}
+              className="rounded-xl flex-1 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletePost.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                "Delete"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Add/Edit Product Modal */}
       <Dialog open={productModalOpen} onOpenChange={setProductModalOpen}>

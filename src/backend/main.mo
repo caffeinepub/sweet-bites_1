@@ -3,6 +3,7 @@ import List "mo:core/List";
 import Array "mo:core/Array";
 import Text "mo:core/Text";
 import Nat "mo:core/Nat";
+import Int "mo:core/Int";
 import Time "mo:core/Time";
 import Order "mo:core/Order";
 import Principal "mo:core/Principal";
@@ -10,7 +11,9 @@ import Runtime "mo:core/Runtime";
 import MixinAuthorization "authorization/MixinAuthorization";
 import MixinStorage "blob-storage/Mixin";
 import AccessControl "authorization/access-control";
+import Migration "migration";
 
+(with migration = Migration.run)
 actor {
   // Mixin authorization and blob storage
   let accessControlState = AccessControl.initState();
@@ -63,6 +66,25 @@ actor {
 
   let reviews = Map.empty<Text, List.List<Review>>();
 
+  // BLOG POSTS/ANNOUNCEMENTS
+  type Post = {
+    id : Text;
+    title : Text;
+    content : Text;
+    imageId : Text;
+    author : Text;
+    createdAt : Int;
+    updatedAt : Int;
+  };
+
+  module Post {
+    public func compareByCreatedAtDesc(post1 : Post, post2 : Post) : Order.Order {
+      Int.compare(post2.createdAt, post1.createdAt);
+    };
+  };
+
+  let posts = Map.empty<Text, Post>();
+
   // PRODUCTS
 
   public query ({ caller }) func getAllProducts() : async [Product] {
@@ -82,8 +104,6 @@ actor {
       case (?product) { product };
     };
   };
-
-  // PRODUCTS (Admin Operations)
 
   public shared ({ caller }) func createProduct(product : Product) : async () {
     if (not AccessControl.isAdmin(accessControlState, caller)) {
@@ -163,8 +183,6 @@ actor {
     };
   };
 
-  // REVIEWS (Admin Operations)
-
   public query ({ caller }) func getAllReviews() : async [Review] {
     if (not AccessControl.isAdmin(accessControlState, caller)) {
       Runtime.trap("Unauthorized: Only admins can view all reviews");
@@ -204,6 +222,58 @@ actor {
         };
       };
     };
+  };
+
+  // POSTS/ANNOUNCEMENTS
+
+  public query ({ caller }) func getAllPosts() : async [Post] {
+    let postArray = posts.values().toArray();
+    postArray.sort(
+      func(p1, p2) {
+        Int.compare(p2.createdAt, p1.createdAt);
+      }
+    );
+  };
+
+  public query ({ caller }) func getPost(postId : Text) : async Post {
+    switch (posts.get(postId)) {
+      case (null) { Runtime.trap("Post not found") };
+      case (?post) { post };
+    };
+  };
+
+  public shared ({ caller }) func createPost(post : Post) : async () {
+    if (not AccessControl.isAdmin(accessControlState, caller)) {
+      Runtime.trap("Unauthorized: Only admins can create posts");
+    };
+
+    switch (posts.get(post.id)) {
+      case (null) {
+        posts.add(post.id, post);
+        ();
+      };
+      case (?_) { Runtime.trap("Post with this ID already exists") };
+    };
+  };
+
+  public shared ({ caller }) func updatePost(post : Post) : async () {
+    if (not AccessControl.isAdmin(accessControlState, caller)) {
+      Runtime.trap("Unauthorized: Only admins can update posts");
+    };
+
+    posts.add(post.id, post);
+  };
+
+  public shared ({ caller }) func deletePost(postId : Text) : async () {
+    if (not AccessControl.isAdmin(accessControlState, caller)) {
+      Runtime.trap("Unauthorized: Only admins can delete posts");
+    };
+
+    if (not posts.containsKey(postId)) {
+      Runtime.trap("Post not found");
+    };
+
+    posts.remove(postId);
   };
 
   // ADMIN user pre-seeded in accessControlState

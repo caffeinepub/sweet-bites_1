@@ -14,6 +14,15 @@ export type Category = { 'cake' : null } |
   { 'smallChops' : null } |
   { 'snacks' : null } |
   { 'tigerNutJuice' : null };
+export interface Post {
+  'id' : string,
+  'title' : string,
+  'content' : string,
+  'createdAt' : bigint,
+  'author' : string,
+  'updatedAt' : bigint,
+  'imageId' : string,
+}
 export interface Product {
   'id' : string,
   'name' : string,
@@ -63,19 +72,24 @@ export interface _SERVICE {
   '_caffeineStorageUpdateGatewayPrincipals' : ActorMethod<[], undefined>,
   '_initializeAccessControlWithSecret' : ActorMethod<[string], undefined>,
   'assignCallerUserRole' : ActorMethod<[Principal, UserRole], undefined>,
+  'createPost' : ActorMethod<[Post], undefined>,
   'createProduct' : ActorMethod<[Product], undefined>,
+  'deletePost' : ActorMethod<[string], undefined>,
   'deleteProduct' : ActorMethod<[string], undefined>,
   'deleteReview' : ActorMethod<[string, string], undefined>,
+  'getAllPosts' : ActorMethod<[], Array<Post>>,
   'getAllProducts' : ActorMethod<[], Array<Product>>,
   'getAllReviews' : ActorMethod<[], Array<Review>>,
   'getAverageRating' : ActorMethod<[string], number>,
   'getCallerUserRole' : ActorMethod<[], UserRole>,
+  'getPost' : ActorMethod<[string], Post>,
   'getProduct' : ActorMethod<[string], Product>,
   'getProductsByCategory' : ActorMethod<[Category], Array<Product>>,
   'getReviewsForProduct' : ActorMethod<[string], Array<Review>>,
   'initializeSystem' : ActorMethod<[], undefined>,
   'isCallerAdmin' : ActorMethod<[], boolean>,
   'submitReview' : ActorMethod<[string, Review], undefined>,
+  'updatePost' : ActorMethod<[Post], undefined>,
   'updateProduct' : ActorMethod<[Product], undefined>,
 }
 export declare const idlService: IDL.ServiceClass;

@@ -24,6 +24,15 @@ export const UserRole = IDL.Variant({
   'user' : IDL.Null,
   'guest' : IDL.Null,
 });
+export const Post = IDL.Record({
+  'id' : IDL.Text,
+  'title' : IDL.Text,
+  'content' : IDL.Text,
+  'createdAt' : IDL.Int,
+  'author' : IDL.Text,
+  'updatedAt' : IDL.Int,
+  'imageId' : IDL.Text,
+});
 export const Category = IDL.Variant({
   'cake' : IDL.Null,
   'smallChops' : IDL.Null,
@@ -77,19 +86,24 @@ export const idlService = IDL.Service({
   '_caffeineStorageUpdateGatewayPrincipals' : IDL.Func([], [], []),
   '_initializeAccessControlWithSecret' : IDL.Func([IDL.Text], [], []),
   'assignCallerUserRole' : IDL.Func([IDL.Principal, UserRole], [], []),
+  'createPost' : IDL.Func([Post], [], []),
   'createProduct' : IDL.Func([Product], [], []),
+  'deletePost' : IDL.Func([IDL.Text], [], []),
   'deleteProduct' : IDL.Func([IDL.Text], [], []),
   'deleteReview' : IDL.Func([IDL.Text, IDL.Text], [], []),
+  'getAllPosts' : IDL.Func([], [IDL.Vec(Post)], ['query']),
   'getAllProducts' : IDL.Func([], [IDL.Vec(Product)], ['query']),
   'getAllReviews' : IDL.Func([], [IDL.Vec(Review)], ['query']),
   'getAverageRating' : IDL.Func([IDL.Text], [IDL.Float64], ['query']),
   'getCallerUserRole' : IDL.Func([], [UserRole], ['query']),
+  'getPost' : IDL.Func([IDL.Text], [Post], ['query']),
   'getProduct' : IDL.Func([IDL.Text], [Product], ['query']),
   'getProductsByCategory' : IDL.Func([Category], [IDL.Vec(Product)], ['query']),
   'getReviewsForProduct' : IDL.Func([IDL.Text], [IDL.Vec(Review)], ['query']),
   'initializeSystem' : IDL.Func([], [], []),
   'isCallerAdmin' : IDL.Func([], [IDL.Bool], ['query']),
   'submitReview' : IDL.Func([IDL.Text, Review], [], []),
+  'updatePost' : IDL.Func([Post], [], []),
   'updateProduct' : IDL.Func([Product], [], []),
 });
 
@@ -111,6 +125,15 @@ export const idlFactory = ({ IDL }) => {
     'admin' : IDL.Null,
     'user' : IDL.Null,
     'guest' : IDL.Null,
+  });
+  const Post = IDL.Record({
+    'id' : IDL.Text,
+    'title' : IDL.Text,
+    'content' : IDL.Text,
+    'createdAt' : IDL.Int,
+    'author' : IDL.Text,
+    'updatedAt' : IDL.Int,
+    'imageId' : IDL.Text,
   });
   const Category = IDL.Variant({
     'cake' : IDL.Null,
@@ -165,13 +188,17 @@ export const idlFactory = ({ IDL }) => {
     '_caffeineStorageUpdateGatewayPrincipals' : IDL.Func([], [], []),
     '_initializeAccessControlWithSecret' : IDL.Func([IDL.Text], [], []),
     'assignCallerUserRole' : IDL.Func([IDL.Principal, UserRole], [], []),
+    'createPost' : IDL.Func([Post], [], []),
     'createProduct' : IDL.Func([Product], [], []),
+    'deletePost' : IDL.Func([IDL.Text], [], []),
     'deleteProduct' : IDL.Func([IDL.Text], [], []),
     'deleteReview' : IDL.Func([IDL.Text, IDL.Text], [], []),
+    'getAllPosts' : IDL.Func([], [IDL.Vec(Post)], ['query']),
     'getAllProducts' : IDL.Func([], [IDL.Vec(Product)], ['query']),
     'getAllReviews' : IDL.Func([], [IDL.Vec(Review)], ['query']),
     'getAverageRating' : IDL.Func([IDL.Text], [IDL.Float64], ['query']),
     'getCallerUserRole' : IDL.Func([], [UserRole], ['query']),
+    'getPost' : IDL.Func([IDL.Text], [Post], ['query']),
     'getProduct' : IDL.Func([IDL.Text], [Product], ['query']),
     'getProductsByCategory' : IDL.Func(
         [Category],
@@ -182,6 +209,7 @@ export const idlFactory = ({ IDL }) => {
     'initializeSystem' : IDL.Func([], [], []),
     'isCallerAdmin' : IDL.Func([], [IDL.Bool], ['query']),
     'submitReview' : IDL.Func([IDL.Text, Review], [], []),
+    'updatePost' : IDL.Func([Post], [], []),
     'updateProduct' : IDL.Func([Product], [], []),
   });
 };
