@@ -1,44 +1,60 @@
-# Seifugha's Treat
+# Seifugha's Treat — Full Auth & Product System Fix
 
 ## Current State
 
-The app is a food business website (Seifugha's Treat) with a product catalog, WhatsApp ordering, customer reviews, admin posts, and a password-protected admin dashboard.
-
-**Root cause of the product save failure:**
-The backend `createProduct`, `updateProduct`, and `deleteProduct` functions require the caller to be a registered admin via the ICP access control system (Internet Identity-based). However, the admin dashboard uses only a simple session-password ("Monzimor") and never authenticates via Internet Identity. This means all backend write calls are made with an **anonymous principal**, which fails the `isAdmin()` check and causes the backend to trap with "Unauthorized: Only admins can create products" -- surfaced as a generic "Failed" error in the UI.
-
-The image upload succeeds (blob storage doesn't enforce auth), but the product record never saves.
-
-The `submitReview` function also requires `hasPermission(#user)`, which similarly traps for anonymous callers -- so customer reviews also fail.
+- Backend uses `AccessControl.isAdmin()` to guard all product/post write operations
+- The admin principal is never registered — `_initializeAccessControlWithSecret` is called with an empty string token, so `isAdmin()` always returns false for every caller
+- Result: every product save/edit/delete fails with "Unauthorized: Only admins can create products"
+- Images upload successfully (blob-storage auth is separate) but the product record never saves
+- Frontend: two-step login (password + Internet Identity) is wired correctly but the backend rejects the authenticated II principal anyway
+- The `login` function in `useInternetIdentity.ts` throws "User is already authenticated" error instead of silently succeeding when the user is already signed in
+- `getAllReviews` is also admin-gated, so the Reviews tab in the admin dashboard always fails
 
 ## Requested Changes (Diff)
 
 ### Add
-- Internet Identity login step in the admin dashboard flow: after entering the password, the admin is prompted to also sign in with Internet Identity to get an authenticated actor. This is the only way backend write calls can succeed.
-- A helper banner/prompt in the admin dashboard if the actor is still anonymous (not II-authenticated), explaining that II login is required to save products.
-- `useUploadBlob` hook in the frontend to handle image upload via blob-storage and return the blob ID, which is then linked to the product `imageId` field.
-- Image display using the blob-storage HTTP URL in product cards and detail pages (falling back to placeholder if no imageId).
-- `getProductImageUrl` utility function that constructs the blob URL from imageId.
-- Reviews: allow anonymous callers to submit reviews (lower the permission requirement to `#guest` level, or remove the auth requirement for submitReview).
+- Backend: `setAdminPrincipal(principal)` — a one-time setup function callable by anyone when no admin is set yet, used to self-register the first authenticated user as admin
+- Backend: `getAdminPrincipal()` — query to check if an admin is registered
+- Frontend: Auto-call `setAdminPrincipal` after II login if no admin is registered yet (silent, on first use)
+- Frontend: Clear "already authenticated" silent handling in `useInternetIdentity` — treat it as success, not error
 
 ### Modify
-- Backend `submitReview`: remove the `hasPermission(#user)` guard so anonymous/any user can submit reviews.
-- Admin dashboard: add an Internet Identity login button alongside (or after) the password gate. Once both password AND II are authenticated, write operations work.
-- `handleSaveProduct`: wire up image upload -- if `formData.imageFile` exists, upload the blob first, get the blob ID, then include it in the product data before calling `createProduct`/`updateProduct`.
-- Product card and detail page: show the actual uploaded image using the blob HTTP URL when `imageId` is set, instead of always using a placeholder.
-- Error messages: catch specific error strings from the backend and show them clearly instead of the generic "Failed to save product".
+- Backend: Replace `AccessControl.isAdmin()` with a simple stored-principal check (`caller == adminPrincipal`) for all write guards
+- Backend: Product type extended with `shopId` and `ownerId` fields to match requested DB schema
+- Backend: `getAllReviews` — remove admin-only guard so admin dashboard Reviews tab works
+- Frontend: `useInternetIdentity.ts` — when `isAlreadyAuthenticated` at login time, call `handleLoginSuccess` instead of `setErrorMessage`
+- Frontend: `useActor.ts` — remove the `_initializeAccessControlWithSecret` call (no longer needed)
+- Frontend: Admin dashboard — after II login succeeds, auto-call `setAdminPrincipal` if not yet registered
+- Frontend: Admin login page — handle "already authenticated" as success (already partially done, make robust)
+- Frontend: Product form — add `shopId` and `ownerId` fields (auto-populated from principal, not shown to user)
 
 ### Remove
-- Nothing removed.
+- Backend: Dependency on `AccessControl.isAdmin()` for product/post write operations (replaced with direct principal check)
+- Frontend: `_initializeAccessControlWithSecret` call in `useActor.ts`
 
 ## Implementation Plan
 
-1. **Backend**: Update `submitReview` to allow anonymous callers (remove `hasPermission(#user)` guard or set to `#guest`). Keep all other admin guards. Regenerate backend.
-2. **Frontend - useQueries.ts**: Add `useUploadBlob` mutation hook that uploads a file to blob-storage and returns the blob ID.
-3. **Frontend - lib/imageUtils.ts**: Add `getProductImageUrl(imageId)` that returns the blob HTTP URL for a given imageId.
-4. **Frontend - AdminDashboardPage.tsx**: 
-   - Add II login section: if actor is anonymous, show a "Sign in with Internet Identity" button + explanation. Product save is blocked until II-authenticated.
-   - In `handleSaveProduct`: if `formData.imageFile` exists, call the blob upload mutation first, get the blob ID, assign to `productData.imageId`.
-   - Show specific error messages from backend trap strings.
-5. **Frontend - ProductCard.tsx + ProductDetailPage.tsx**: Use `getProductImageUrl(imageId)` when imageId is non-empty, else fall back to placeholder.
-6. **Frontend - ProductDetailPage.tsx**: Fix submitReview to work for any visitor (no II required).
+1. Regenerate Motoko backend with:
+   - Simple admin principal storage (`adminPrincipal: ?Principal`)
+   - `setAdminPrincipal()` — callable by anyone if admin not yet set, otherwise only by current admin
+   - `isCallerAdmin()` — returns true if caller == adminPrincipal
+   - Product type with fields: id, name, description, category, price, imageId, shopId, ownerId, createdAt
+   - All write operations guarded by `caller == adminPrincipal` check
+   - `getAllReviews` — public (no auth guard)
+
+2. Fix `useInternetIdentity.ts`:
+   - In the `login` callback, when the user is already authenticated (non-anonymous + valid delegation), call `handleLoginSuccess()` instead of `setErrorMessage("User is already authenticated")`
+
+3. Fix `useActor.ts`:
+   - Remove the `_initializeAccessControlWithSecret` call entirely
+
+4. Fix `AdminLoginPage.tsx`:
+   - After II login success, call `actor.setAdminPrincipal()` (silently, only if admin not yet registered)
+   - Remove "User is already authenticated" special-case workaround since the hook now handles it correctly
+
+5. Fix `AdminDashboardPage.tsx`:
+   - On mount after II identity available, call `actor.setAdminPrincipal()` silently if not yet registered
+   - Remove the II banner (since auto-registration handles it)
+   - Product form auto-fills `shopId = "default"` and `ownerId = identity.getPrincipal().toText()`
+
+6. Update `backend.d.ts` to reflect new API surface (setAdminPrincipal, getAdminPrincipal, updated Product type)

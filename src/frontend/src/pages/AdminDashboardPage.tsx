@@ -57,10 +57,8 @@ import {
 import { HttpAgent } from "@icp-sdk/core/agent";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AlertCircle,
   Edit2,
   FileText,
-  KeyRound,
   Loader2,
   LogOut,
   Package,
@@ -106,8 +104,8 @@ const EMPTY_POST_FORM: PostFormData = {
 
 export function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { isAuthenticated, logout } = useAdminAuth();
-  const { identity, login: iiLogin, isLoggingIn } = useInternetIdentity();
+  const { isAuthenticated, logout, activateAdminToken } = useAdminAuth();
+  const { identity, clear: iiClear } = useInternetIdentity();
 
   const { data: products, isLoading: productsLoading } = useAllProducts();
   const { data: reviews, isLoading: reviewsLoading } = useAllReviews();
@@ -158,6 +156,14 @@ export function AdminDashboardPage() {
       navigate({ to: "/admin/login" });
     }
   }, [isAuthenticated, navigate]);
+
+  // Re-activate the admin token in sessionStorage on every mount/refresh.
+  // This ensures useActor.ts has the correct token even after a page reload
+  // (sessionStorage is cleared on tab close, but localStorage persists).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally run once; activateAdminToken is stable
+  useEffect(() => {
+    activateAdminToken();
+  }, []);
 
   // Load storage config once on mount
   useEffect(() => {
@@ -240,9 +246,8 @@ export function AdminDashboardPage() {
 
     // Require Internet Identity to write to the backend
     if (!identity) {
-      toast.error(
-        "You must be signed in with Internet Identity to manage products. Please log out and log in again.",
-      );
+      toast.error("Session expired. Redirecting to login...");
+      setTimeout(() => navigate({ to: "/admin/login" }), 1200);
       return;
     }
 
@@ -312,11 +317,13 @@ export function AdminDashboardPage() {
       const msg = err instanceof Error ? err.message : String(err);
       if (
         msg.toLowerCase().includes("unauthorized") ||
-        msg.toLowerCase().includes("only admins")
+        msg.toLowerCase().includes("only admins") ||
+        msg.toLowerCase().includes("access denied")
       ) {
         toast.error(
-          "You must be signed in with Internet Identity to manage products. Please log out and sign in again.",
+          "Not authorized. Your admin token may have expired. Please log out and log in again to re-authenticate.",
         );
+        setTimeout(() => navigate({ to: "/admin/login" }), 2000);
       } else if (msg.toLowerCase().includes("already exists")) {
         toast.error("A product with this ID already exists.");
       } else if (msg.toLowerCase().includes("not found")) {
@@ -353,6 +360,7 @@ export function AdminDashboardPage() {
 
   const handleLogout = () => {
     logout();
+    iiClear();
     navigate({ to: "/admin/login" });
   };
 
@@ -424,48 +432,6 @@ export function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Internet Identity auth banner */}
-      {!identity && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          data-ocid="admin.ii_banner.panel"
-          className="bg-amber-50 border-b border-amber-200 px-4 py-3"
-        >
-          <div className="container mx-auto flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            <div className="flex items-start gap-2 flex-1">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <p className="text-sm text-amber-800 leading-snug">
-                <span className="font-semibold">
-                  Sign in with Internet Identity
-                </span>{" "}
-                to add, edit, or delete products. Products cannot be saved
-                without it.
-              </p>
-            </div>
-            <Button
-              data-ocid="admin.ii_banner.button"
-              size="sm"
-              onClick={() => iiLogin()}
-              disabled={isLoggingIn}
-              className="shrink-0 rounded-xl gold-gradient text-[oklch(0.15_0.02_50)] border-0 font-semibold hover:opacity-90 transition-opacity text-xs h-9"
-            >
-              {isLoggingIn ? (
-                <>
-                  <Loader2 className="w-3 h-3 mr-1.5 animate-spin" />
-                  Signing in…
-                </>
-              ) : (
-                <>
-                  <KeyRound className="w-3 h-3 mr-1.5" />
-                  Sign in with Internet Identity
-                </>
-              )}
-            </Button>
-          </div>
-        </motion.div>
-      )}
-
       {/* Admin Header */}
       <div className="bg-card border-b border-border/60 shadow-xs">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
