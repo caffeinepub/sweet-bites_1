@@ -1,18 +1,39 @@
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
 import { ProductCard, ProductCardSkeleton } from "@/components/ProductCard";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { loadConfig } from "@/config";
 import { useAllPosts, useAllProducts } from "@/hooks/useQueries";
 import { FILTER_TABS } from "@/lib/constants";
-import { formatDate } from "@/lib/imageUtils";
+import { formatDate, getStorageImageUrl } from "@/lib/imageUtils";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export function HomePage() {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState("all");
   const { data: products, isLoading } = useAllProducts();
   const { data: posts } = useAllPosts();
+
+  const [storageConfig, setStorageConfig] = useState<{
+    storageGatewayUrl: string;
+    canisterId: string;
+    projectId: string;
+  } | null>(null);
+
+  useEffect(() => {
+    loadConfig()
+      .then((cfg) => {
+        setStorageConfig({
+          storageGatewayUrl: cfg.storage_gateway_url,
+          canisterId: cfg.backend_canister_id,
+          projectId: cfg.project_id,
+        });
+      })
+      .catch(() => {
+        // non-fatal — image display will fall back to placeholders
+      });
+  }, []);
 
   const filteredProducts = useMemo(() => {
     if (!products || products.length === 0) return [];
@@ -162,6 +183,16 @@ export function HomePage() {
                     index={i + 1}
                     onNavigate={(id) =>
                       navigate({ to: "/product/$id", params: { id } })
+                    }
+                    imageUrl={
+                      product.imageId && storageConfig
+                        ? getStorageImageUrl(
+                            product.imageId,
+                            storageConfig.storageGatewayUrl,
+                            storageConfig.canisterId,
+                            storageConfig.projectId,
+                          )
+                        : undefined
                     }
                   />
                 ))}

@@ -11,9 +11,7 @@ import Runtime "mo:core/Runtime";
 import MixinAuthorization "authorization/MixinAuthorization";
 import MixinStorage "blob-storage/Mixin";
 import AccessControl "authorization/access-control";
-import Migration "migration";
 
-(with migration = Migration.run)
 actor {
   // Mixin authorization and blob storage
   let accessControlState = AccessControl.initState();
@@ -141,10 +139,9 @@ actor {
 
   // REVIEWS
 
+  // submitReview must NOT require authentication
   public shared ({ caller }) func submitReview(productId : Text, review : Review) : async () {
-    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
-      Runtime.trap("Unauthorized: Only authenticated users can submit reviews");
-    };
+    // Removed authentication guard for submitReview
 
     if (not products.containsKey(productId)) {
       Runtime.trap("Product not found");
@@ -275,8 +272,6 @@ actor {
 
     posts.remove(postId);
   };
-
-  // ADMIN user pre-seeded in accessControlState
 
   // DATA SEEDING
   public shared ({ caller }) func initializeSystem() : async () {

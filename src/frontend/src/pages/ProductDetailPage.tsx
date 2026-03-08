@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { loadConfig } from "@/config";
 import {
   useAverageRating,
   useProduct,
@@ -17,11 +18,12 @@ import {
   formatDate,
   formatNaira,
   getPlaceholderImage,
+  getStorageImageUrl,
 } from "@/lib/imageUtils";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle, Loader2, MessageCircle } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Review } from "../backend.d";
 
 export function ProductDetailPage() {
@@ -40,12 +42,38 @@ export function ProductDetailPage() {
   const [submitted, setSubmitted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const [storageConfig, setStorageConfig] = useState<{
+    storageGatewayUrl: string;
+    canisterId: string;
+    projectId: string;
+  } | null>(null);
+
+  useEffect(() => {
+    loadConfig()
+      .then((cfg) => {
+        setStorageConfig({
+          storageGatewayUrl: cfg.storage_gateway_url,
+          canisterId: cfg.backend_canister_id,
+          projectId: cfg.project_id,
+        });
+      })
+      .catch(() => {
+        // non-fatal — falls back to placeholder
+      });
+  }, []);
+
   const displayProduct = product;
   const displayRating = avgRating ?? 0;
 
-  const imgSrc = displayProduct?.imageId
-    ? undefined
-    : getPlaceholderImage(displayProduct?.category);
+  const imgSrc =
+    displayProduct?.imageId && storageConfig
+      ? getStorageImageUrl(
+          displayProduct.imageId,
+          storageConfig.storageGatewayUrl,
+          storageConfig.canisterId,
+          storageConfig.projectId,
+        )
+      : getPlaceholderImage(displayProduct?.category);
 
   const whatsappUrl = displayProduct
     ? buildWhatsAppLink(
@@ -120,9 +148,13 @@ export function ProductDetailPage() {
             {/* Image */}
             <div className="aspect-square md:aspect-[4/3] w-full rounded-2xl overflow-hidden mb-6 card-shadow">
               <img
-                src={imgSrc ?? getPlaceholderImage(displayProduct.category)}
+                src={imgSrc}
                 alt={displayProduct.name}
                 className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src =
+                    getPlaceholderImage(displayProduct.category);
+                }}
               />
             </div>
 

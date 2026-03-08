@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -30,7 +31,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { loadConfig } from "@/config";
 import { useAdminAuth } from "@/hooks/useAdminAuth";
+import { useInternetIdentity } from "@/hooks/useInternetIdentity";
 import {
   useAllPosts,
   useAllProducts,
@@ -44,11 +47,20 @@ import {
   useUpdateProduct,
 } from "@/hooks/useQueries";
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from "@/lib/constants";
-import { formatDate, formatNaira, getPlaceholderImage } from "@/lib/imageUtils";
+import {
+  createStorageClient,
+  formatDate,
+  formatNaira,
+  getPlaceholderImage,
+  getStorageImageUrl,
+} from "@/lib/imageUtils";
+import { HttpAgent } from "@icp-sdk/core/agent";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  AlertCircle,
   Edit2,
   FileText,
+  KeyRound,
   Loader2,
   LogOut,
   Package,
@@ -95,6 +107,7 @@ const EMPTY_POST_FORM: PostFormData = {
 export function AdminDashboardPage() {
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useAdminAuth();
+  const { identity, login: iiLogin, isLoggingIn } = useInternetIdentity();
 
   const { data: products, isLoading: productsLoading } = useAllProducts();
   const { data: reviews, isLoading: reviewsLoading } = useAllReviews();
@@ -118,8 +131,16 @@ export function AdminDashboardPage() {
 
   const [formData, setFormData] = useState<ProductFormData>(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [uploadProgress] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Storage config state (loaded async once)
+  const [storageConfig, setStorageConfig] = useState<{
+    storageGatewayUrl: string;
+    canisterId: string;
+    projectId: string;
+  } | null>(null);
 
   // Post state
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -131,12 +152,27 @@ export function AdminDashboardPage() {
     {},
   );
 
-  // Redirect if not authenticated
+  // Redirect if not password-authenticated
   useEffect(() => {
     if (!isAuthenticated()) {
       navigate({ to: "/admin/login" });
     }
   }, [isAuthenticated, navigate]);
+
+  // Load storage config once on mount
+  useEffect(() => {
+    loadConfig()
+      .then((cfg) => {
+        setStorageConfig({
+          storageGatewayUrl: cfg.storage_gateway_url,
+          canisterId: cfg.backend_canister_id,
+          projectId: cfg.project_id,
+        });
+      })
+      .catch(() => {
+        // non-fatal — image display will fall back to placeholders
+      });
+  }, []);
 
   const openAddModal = () => {
     setEditingProduct(null);
@@ -147,14 +183,21 @@ export function AdminDashboardPage() {
 
   const openEditModal = (product: Product) => {
     setEditingProduct(product);
+    const imagePreview =
+      product.imageId && storageConfig
+        ? getStorageImageUrl(
+            product.imageId,
+            storageConfig.storageGatewayUrl,
+            storageConfig.canisterId,
+            storageConfig.projectId,
+          )
+        : getPlaceholderImage(product.category);
     setFormData({
       name: product.name,
       category: product.category,
       price: String(Number(product.price)),
       description: product.description,
-      imagePreview: product.imageId
-        ? getPlaceholderImage(product.category)
-        : getPlaceholderImage(product.category),
+      imagePreview,
       imageFile: null,
     });
     setFormErrors({});
@@ -195,13 +238,62 @@ export function AdminDashboardPage() {
   const handleSaveProduct = async () => {
     if (!validateForm()) return;
 
+    // Require Internet Identity to write to the backend
+    if (!identity) {
+      toast.error(
+        "You must be signed in with Internet Identity to manage products. Please log out and log in again.",
+      );
+      return;
+    }
+
+    let imageId = editingProduct?.imageId ?? "";
+
+    // Upload new image if one was selected
+    if (formData.imageFile) {
+      if (!storageConfig) {
+        toast.error("Storage configuration is not ready. Please try again.");
+        return;
+      }
+      try {
+        setIsUploading(true);
+        setUploadProgress(0);
+        const cfg = await loadConfig();
+        const agent = await HttpAgent.create({
+          host: cfg.backend_host,
+          identity,
+        });
+        const storageClient = createStorageClient(
+          agent,
+          storageConfig.canisterId,
+          storageConfig.storageGatewayUrl,
+          storageConfig.projectId,
+        );
+        const fileBytes = new Uint8Array(
+          await formData.imageFile.arrayBuffer(),
+        );
+        const { hash } = await storageClient.putFile(fileBytes, (pct) =>
+          setUploadProgress(pct),
+        );
+        imageId = hash;
+      } catch (err) {
+        console.error("Image upload failed:", err);
+        const msg = err instanceof Error ? err.message : String(err);
+        toast.error(`Image upload failed: ${msg}`);
+        setIsUploading(false);
+        return;
+      } finally {
+        setIsUploading(false);
+        setUploadProgress(0);
+      }
+    }
+
     const productData: Product = {
       id: editingProduct?.id ?? crypto.randomUUID(),
       name: formData.name.trim(),
       category: formData.category as Category,
       price: BigInt(Math.round(Number(formData.price))),
       description: formData.description.trim(),
-      imageId: editingProduct?.imageId ?? "",
+      imageId,
       createdAt: editingProduct?.createdAt ?? BigInt(Date.now() * 1_000_000),
     };
 
@@ -216,8 +308,22 @@ export function AdminDashboardPage() {
       setProductModalOpen(false);
       setFormData(EMPTY_FORM);
     } catch (err) {
-      toast.error("Failed to save product. Please try again.");
       console.error(err);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        msg.toLowerCase().includes("unauthorized") ||
+        msg.toLowerCase().includes("only admins")
+      ) {
+        toast.error(
+          "You must be signed in with Internet Identity to manage products. Please log out and sign in again.",
+        );
+      } else if (msg.toLowerCase().includes("already exists")) {
+        toast.error("A product with this ID already exists.");
+      } else if (msg.toLowerCase().includes("not found")) {
+        toast.error("Product not found. It may have been deleted.");
+      } else {
+        toast.error(`Failed to save product: ${msg}`);
+      }
     }
   };
 
@@ -318,6 +424,48 @@ export function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-background">
+      {/* Internet Identity auth banner */}
+      {!identity && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          data-ocid="admin.ii_banner.panel"
+          className="bg-amber-50 border-b border-amber-200 px-4 py-3"
+        >
+          <div className="container mx-auto flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <div className="flex items-start gap-2 flex-1">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-800 leading-snug">
+                <span className="font-semibold">
+                  Sign in with Internet Identity
+                </span>{" "}
+                to add, edit, or delete products. Products cannot be saved
+                without it.
+              </p>
+            </div>
+            <Button
+              data-ocid="admin.ii_banner.button"
+              size="sm"
+              onClick={() => iiLogin()}
+              disabled={isLoggingIn}
+              className="shrink-0 rounded-xl gold-gradient text-[oklch(0.15_0.02_50)] border-0 font-semibold hover:opacity-90 transition-opacity text-xs h-9"
+            >
+              {isLoggingIn ? (
+                <>
+                  <Loader2 className="w-3 h-3 mr-1.5 animate-spin" />
+                  Signing in…
+                </>
+              ) : (
+                <>
+                  <KeyRound className="w-3 h-3 mr-1.5" />
+                  Sign in with Internet Identity
+                </>
+              )}
+            </Button>
+          </div>
+        </motion.div>
+      )}
+
       {/* Admin Header */}
       <div className="bg-card border-b border-border/60 shadow-xs">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
@@ -449,9 +597,22 @@ export function AdminDashboardPage() {
                     className="bg-card rounded-2xl p-4 card-shadow flex items-center gap-4"
                   >
                     <img
-                      src={getPlaceholderImage(product.category)}
+                      src={
+                        product.imageId && storageConfig
+                          ? getStorageImageUrl(
+                              product.imageId,
+                              storageConfig.storageGatewayUrl,
+                              storageConfig.canisterId,
+                              storageConfig.projectId,
+                            )
+                          : getPlaceholderImage(product.category)
+                      }
                       alt={product.name}
                       className="w-14 h-14 rounded-xl object-cover flex-shrink-0"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src =
+                          getPlaceholderImage(product.category);
+                      }}
                     />
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm text-foreground truncate">
@@ -874,14 +1035,19 @@ export function AdminDashboardPage() {
               <button
                 type="button"
                 data-ocid="admin.product_form.dropzone"
-                onClick={() => fileInputRef.current?.click()}
-                className="relative w-full aspect-video rounded-xl border-2 border-dashed border-border hover:border-primary/50 cursor-pointer transition-colors overflow-hidden bg-secondary/30"
+                onClick={() => !isUploading && fileInputRef.current?.click()}
+                disabled={isUploading}
+                className="relative w-full aspect-video rounded-xl border-2 border-dashed border-border hover:border-primary/50 cursor-pointer transition-colors overflow-hidden bg-secondary/30 disabled:cursor-not-allowed disabled:opacity-80"
               >
                 {formData.imagePreview ? (
                   <img
                     src={formData.imagePreview}
                     alt="Preview"
                     className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display =
+                        "none";
+                    }}
                   />
                 ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
@@ -891,11 +1057,18 @@ export function AdminDashboardPage() {
                     </p>
                   </div>
                 )}
-                {uploadProgress > 0 && uploadProgress < 100 && (
-                  <div
-                    className="absolute bottom-0 left-0 h-1 bg-primary transition-all"
-                    style={{ width: `${uploadProgress}%` }}
-                  />
+                {/* Upload overlay with progress */}
+                {isUploading && (
+                  <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-3 px-6">
+                    <Loader2 className="w-7 h-7 text-white animate-spin" />
+                    <p className="text-xs text-white font-medium">
+                      Uploading image… {uploadProgress}%
+                    </p>
+                    <Progress
+                      value={uploadProgress}
+                      className="w-full h-1.5 bg-white/30"
+                    />
+                  </div>
                 )}
               </button>
               <input
@@ -1036,13 +1209,22 @@ export function AdminDashboardPage() {
             <Button
               data-ocid="admin.product_form.submit_button"
               onClick={handleSaveProduct}
-              disabled={createProduct.isPending || updateProduct.isPending}
+              disabled={
+                createProduct.isPending ||
+                updateProduct.isPending ||
+                isUploading
+              }
               className="rounded-xl flex-1 gold-gradient text-[oklch(0.15_0.02_50)] border-0 font-semibold hover:opacity-90 transition-opacity"
             >
-              {createProduct.isPending || updateProduct.isPending ? (
+              {isUploading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Saving...
+                  Uploading…
+                </>
+              ) : createProduct.isPending || updateProduct.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Saving…
                 </>
               ) : editingProduct ? (
                 "Save Changes"

@@ -69,3 +69,16 @@ export function createStorageClient(
     agent,
   );
 }
+
+/**
+ * Synchronously build a direct URL for a blob-stored image.
+ * Mirrors StorageClient.getDirectURL but does not require an instantiated client.
+ */
+export function getStorageImageUrl(
+  imageId: string,
+  storageGatewayUrl: string,
+  canisterId: string,
+  projectId: string,
+): string {
+  return `${storageGatewayUrl}/v1/blob/?blob_hash=${encodeURIComponent(imageId)}&owner_id=${encodeURIComponent(canisterId)}&project_id=${encodeURIComponent(projectId)}`;
+}

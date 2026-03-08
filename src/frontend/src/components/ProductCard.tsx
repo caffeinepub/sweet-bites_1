@@ -17,6 +17,7 @@ interface ProductCardProps {
   rating?: number;
   index: number;
   onNavigate: (id: string) => void;
+  imageUrl?: string;
 }
 
 export function ProductCard({
@@ -24,10 +25,11 @@ export function ProductCard({
   rating = 0,
   index,
   onNavigate,
+  imageUrl,
 }: ProductCardProps) {
+  // Priority: explicit imageUrl prop > _image field > placeholder
   const imgSrc =
-    product._image ??
-    (product.imageId ? undefined : getPlaceholderImage(product.category));
+    imageUrl ?? product._image ?? getPlaceholderImage(product.category);
 
   const categoryLabel = CATEGORY_LABELS[product.category] ?? product.category;
 
@@ -49,10 +51,15 @@ export function ProductCard({
       {/* Image */}
       <div className="relative aspect-square overflow-hidden bg-muted">
         <img
-          src={imgSrc ?? getPlaceholderImage(product.category)}
+          src={imgSrc}
           alt={product.name}
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           loading="lazy"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src = getPlaceholderImage(
+              product.category,
+            );
+          }}
         />
         <div className="absolute top-3 left-3">
           <Badge
