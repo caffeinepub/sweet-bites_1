@@ -1,0 +1,163 @@
+@import url("https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Font Faces ─────────────────────────────────────────── */
+@font-face {
+  font-family: "Playfair Display";
+  src: url("/assets/fonts/PlayfairDisplay[wght].woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/assets/fonts/PlusJakartaSans[wght].woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    --radius: 1rem;
+
+    /* White/cream base */
+    --background: 0.99 0.003 85;
+    --foreground: 0.18 0.015 50;
+
+    /* Cards - pure white */
+    --card: 1 0 0;
+    --card-foreground: 0.18 0.015 50;
+
+    /* Popover */
+    --popover: 1 0 0;
+    --popover-foreground: 0.18 0.015 50;
+
+    /* Primary - warm gold */
+    --primary: 0.72 0.14 75;
+    --primary-foreground: 0.15 0.02 50;
+
+    /* Secondary - warm ash/light gray */
+    --secondary: 0.94 0.008 70;
+    --secondary-foreground: 0.35 0.015 60;
+
+    /* Muted */
+    --muted: 0.96 0.005 70;
+    --muted-foreground: 0.52 0.015 60;
+
+    /* Accent - deeper gold */
+    --accent: 0.82 0.12 78;
+    --accent-foreground: 0.15 0.02 50;
+
+    /* Destructive */
+    --destructive: 0.577 0.245 27.325;
+    --destructive-foreground: 0.985 0 0;
+
+    /* Borders */
+    --border: 0.90 0.012 75;
+    --input: 0.92 0.01 75;
+    --ring: 0.72 0.14 75;
+
+    /* Gold token */
+    --gold: 0.72 0.14 75;
+    --gold-light: 0.88 0.10 78;
+    --gold-dark: 0.58 0.15 72;
+
+    /* Ash token */
+    --ash: 0.92 0.008 70;
+    --ash-dark: 0.68 0.012 65;
+
+    /* Charts */
+    --chart-1: 0.72 0.14 75;
+    --chart-2: 0.60 0.118 184.704;
+    --chart-3: 0.398 0.07 227.392;
+    --chart-4: 0.828 0.189 84.429;
+    --chart-5: 0.769 0.188 70.08;
+
+    /* Sidebar */
+    --sidebar: 0.985 0 0;
+    --sidebar-foreground: 0.18 0.015 50;
+    --sidebar-primary: 0.72 0.14 75;
+    --sidebar-primary-foreground: 0.15 0.02 50;
+    --sidebar-accent: 0.94 0.008 70;
+    --sidebar-accent-foreground: 0.35 0.015 60;
+    --sidebar-border: 0.90 0.012 75;
+    --sidebar-ring: 0.72 0.14 75;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Plus Jakarta Sans", sans-serif;
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: "Playfair Display", serif;
+  }
+
+  .gold-gradient {
+    background: linear-gradient(
+      135deg,
+      oklch(0.80 0.14 80),
+      oklch(0.65 0.16 68),
+      oklch(0.75 0.13 82)
+    );
+  }
+
+  .gold-text {
+    background: linear-gradient(
+      135deg,
+      oklch(0.70 0.15 75),
+      oklch(0.58 0.18 70)
+    );
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .card-shadow {
+    box-shadow:
+      0 2px 8px oklch(0.72 0.14 75 / 0.08),
+      0 8px 32px oklch(0.18 0.015 50 / 0.06);
+  }
+
+  .card-shadow-hover {
+    box-shadow:
+      0 4px 16px oklch(0.72 0.14 75 / 0.18),
+      0 16px 48px oklch(0.18 0.015 50 / 0.10);
+  }
+
+  .hero-gradient {
+    background: linear-gradient(
+      160deg,
+      oklch(0.99 0.005 85) 0%,
+      oklch(0.96 0.015 82) 40%,
+      oklch(0.93 0.02 78) 100%
+    );
+  }
+
+  .line-clamp-2 {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .font-handwriting {
+    font-family: "Great Vibes", cursive;
+  }
+}
